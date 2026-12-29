@@ -543,10 +543,13 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
     section(page, 'game', [gid, mod && mod.controlKey ? mod.controlKey(ctx) : [ctx.pub, ctx.priv, ctx.settings], st.teams, st.players], (el) => {
       const body = h('div');
       mount(el, h('div', { class: 'card card-xl stack game-panel' },
-        h('div', { class: 'row row-wrap' },
-          h('h2', { class: 'heading-sm grow' }, `${meta.icon} ${meta.name} 진행`),
-          h('button', { class: 'btn btn-sm btn-ghost', title: '이 게임의 문제·제한 시간 편집', on: { click: () => go(`content:${gid}`) } }, '⚙️ 문제·시간 설정'),
-          h('button', { class: 'btn btn-sm btn-ghost', title: '참가자 화면을 게임 선택 단계로', on: { click: () => action('setPhase', { phase: 'select' }) } }, '게임 끝내기 → 게임 목록')),
+        h('div', { class: 'panel-head' },
+          h('span', { class: 'panel-head-icon' }, meta.icon),
+          h('div', { class: 'grow' }, h('div', { class: 'deck-field-label' }, '지금 진행 중인 게임'), h('h2', { class: 'panel-head-title' }, meta.name)),
+          h('button', { class: 'btn btn-ghost deck-btn', title: '이 게임의 문제·제한 시간 편집 (참가자 화면은 그대로)', on: { click: () => go(`content:${gid}`) } }, '⚙️ 문제·시간 설정'),
+          h('button', { class: 'btn btn-ghost deck-btn', title: '이 게임을 마치고 참가자 화면을 게임 선택 단계로 돌립니다', on: { click: async () => {
+            if (await Kit.confirm(`"${meta.name}"을(를) 마칠까요? 참가자 화면이 게임 선택 단계로 돌아가요. 진행 중인 타이머는 일시정지되고 점수는 그대로예요.`, { ok: '게임 마치기' })) action('setPhase', { phase: 'select' });
+          } } }, '이 게임 마치기')),
         body));
       if (mod && mod.control) mod.control(body, ctx, gameApi(gid));
       else mount(body, h('div', { class: 'empty' }, '이 게임은 진행 패널이 없어요.'));

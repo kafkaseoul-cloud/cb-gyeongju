@@ -23,7 +23,7 @@
       kind: last.type === 'correct' ? 'correct' : 'pass',
       title: last.type === 'correct' ? (mine ? '정답! 🎉' : '정답!') : '패스',
       sub: [revealAnswer ? last.answer : null, who].filter(Boolean).join(' · ') || null,
-      ms: mine ? 2200 : 1600,
+      ms: last.type === 'correct' ? (mine ? 1300 : 1000) : 700,
     });
   }
 
@@ -140,14 +140,68 @@
    * @param {object} api  { act(type,payload), Kit, state }
    * @param {object} opts { showImageToAll: boolean }
    */
+  /** 진행 패널 맨 위 '맥락 줄' (예: 테마 · 🍪 과자 · [테마 바꾸기]) — 버튼이 아닌 정보는 글자로만 */
+  function contextLine(label, value, note, action) {
+    return h('div', { class: 'deck-context' },
+      h('span', { class: 'deck-context-label' }, label),
+      h('strong', { class: 'deck-context-value' }, value),
+      note ? h('span', { class: 'deck-context-note' }, note) : null,
+      h('div', { class: 'spacer' }),
+      action || null);
+  }
+
+  /** 진행 패널 '보조 조작' 묶음: 이름표 + 같은 크기 버튼들 */
+  function toolGroup(label, ...btns) {
+    const list = btns.filter(Boolean);
+    if (!list.length) return null;
+    return h('div', { class: 'deck-group' }, h('span', { class: 'deck-group-label' }, label), h('div', { class: 'deck-group-btns' }, ...list));
+  }
+  const toolBtn = (label, onClick, { title, kind = 'ghost', disabled } = {}) =>
+    h('button', { class: `btn deck-btn btn-${kind}`, title: title || null, disabled: !!disabled, on: { click: onClick } }, label);
+
+  /**
+   * 퀴즈형 게임 진행 패널 — 모든 게임이 같은 뼈대를 쓴다
+   *  ① 설정 줄    : 진행 방식(팀전/개인전) · 도전 팀  — 칸을 꽉 채운 토글
+   *  ② 상태 줄    : 정답·패스 | 타이머 | 남은 문제 — 3칸 고정
+   *  ③ 문제 카드
+   *  ④ 주 조작    : 지금 눌러야 할 큰 버튼 (정답 | 패스 는 항상 같은 자리)
+   *  ⑤ 보조 조작  : [타이머] [판정] … [라운드] — 같은 높이·같은 너비
+   *  ⑥ 기록
+   */
   function renderAdminControl(root, round, api, opts = {}) {
     const st = api.state;
     const { timer } = round;
     const act = (type, payload) => () => api.act(type, payload);
     const live = ['playing', 'paused'].includes(round.status);
-
     const solo = round.mode === 'solo';
     const teams = Kit.teamList(st.teams);
+    const pr = opts.progress;
+
+    // ① 설정 줄
+    const setup = h('div', { class: 'deck-setup' },
+      h('div', { class: 'deck-field' },
+        h('div', { class: 'deck-field-label' }, '진행 방식', live ? h('span', { class: 'faint' }, ' · 라운드 중에는 바꿀 수 없어요') : null),
+        h('div', { class: 'seg seg-fill' }, [['team', '팀전'], ['solo', '개인전']].map(([m, label]) => h('button', {
+          class: `seg-btn ${(round.mode || 'team') === m ? 'on plain' : ''}`, disabled: live && (round.mode || 'team') !== m,
+          on: { click: act('setMode', { mode: m }) },
+        }, label)))),
+      h('div', { class: 'deck-field' },
+        h('div', { class: 'deck-field-label' }, solo ? '점수' : '도전 팀'),
+        solo ? h('div', { class: 'deck-field-note' }, '맞힌 사람에게 +1 · 소속 팀이 있으면 팀에도 +1')
+          : teams.length
+            ? h('div', { class: 'seg seg-fill' }, teams.map((t) => h('button', {
+              class: `seg-btn tc ${round.team === t.id ? 'on' : ''}`, style: { '--tc': t.color }, on: { click: act('setTeam', { team: t.id }) },
+            }, t.name)))
+            : h('div', { class: 'deck-field-note' }, '팀이 없어요 — 개인전으로 진행하거나 👥 참가자 · 팀에서 팀을 만드세요')));
+
+    // ② 상태 줄
+    const stat = (label, value, sub) => h('div', { class: 'deck-stat' }, h('div', { class: 'deck-stat-label' }, label), h('div', { class: 'deck-stat-value' }, value), sub ? h('div', { class: 'deck-stat-sub' }, sub) : null);
+    const status = h('div', { class: 'deck-status' },
+      stat('정답 · 패스', `${round.stats.correct} · ${round.stats.pass}`, round.number ? `${round.number}번째 문제` : '시작 전'),
+      h('div', { class: 'deck-stat deck-stat-timer' }, h('div', { class: 'deck-stat-label' }, `타이머 · ${STATUS_LABEL[round.status]}`), Kit.timerEl(timer, 'qk-admin-timer')),
+      stat('남은 문제', pr ? `${pr.remaining}` : '—', pr ? `전체 ${pr.total}` : null));
+
+    // ③ 문제 카드
     const current = round.current && live
       ? h('div', { class: 'stack-sm' },
         opts.hintOf ? hintCard(opts.hintOf(round.current), '참가자 화면') : null,
@@ -156,67 +210,45 @@
         h('div', { class: 'muted' }, round.exhausted
           ? '준비된 문제를 모두 출제해서 라운드를 마쳤어요.'
           : round.status === 'ended' ? '라운드가 끝났어요. 새 라운드를 시작하세요.' : '시작을 누르면 첫 문제가 출제됩니다.'),
-        opts.progress && !opts.progress.remaining && opts.progress.total
-          ? h('div', { class: 'faint link-sm' }, '남은 문제가 없어요. 다른 테마를 고르거나 아래 "출제 기록 초기화"를 눌러 주세요.') : null);
-    const pr = opts.progress;
-    const resetPlayedBtn = pr && opts.resetPlayed && pr.remaining < pr.total
-      ? h('button', { class: 'btn btn-sm btn-ghost', title: '이미 출제된 문제를 다시 낼 수 있게 합니다', on: { click: async () => {
-        if (await Kit.confirm(`${opts.resetPlayedLabel || '이 게임'}의 출제 기록을 초기화할까요? 이미 나온 문제가 다시 출제될 수 있어요.`, { ok: '초기화' })) opts.resetPlayed();
-      } } }, '출제 기록 초기화')
-      : null;
+        pr && !pr.remaining && pr.total ? h('div', { class: 'faint link-sm' }, '남은 문제가 없어요. 아래 [출제 기록 초기화]를 누르거나 다른 테마를 고르세요.') : null);
+
+    // ④ 주 조작
+    const big = (label, onClick, kind = 'primary') => h('button', { class: `btn btn-${kind} deck-big`, on: { click: onClick } }, label);
+    let primary;
+    if (round.status === 'playing' && solo) {
+      primary = h('div', { class: 'stack-sm' },
+        scorerPicker(st, api, (playerId) => api.act('correct', { playerId })),
+        h('div', { class: 'deck-judge' },
+          h('div', { class: 'deck-judge-note' }, '↑ 맞힌 사람을 누르면 정답 처리 (+1)'),
+          big('패스', act('pass'), 'ghost')));
+    } else if (round.status === 'playing') {
+      primary = h('div', { class: 'deck-judge' }, big('정답', act('correct')), big('패스', act('pass'), 'ghost'));
+    } else if (round.status === 'paused') {
+      primary = h('div', { class: 'deck-main' }, big('▶ 재개', act('resume')));
+    } else {
+      primary = h('div', { class: 'deck-main' }, big(round.status === 'ended' ? '▶ 새 라운드 시작' : '▶ 라운드 시작',
+        round.status === 'ended' ? async () => { await api.act('newRound'); await api.act('start'); } : act('start')));
+    }
+
+    // ⑤ 보조 조작
+    const resetPlayed = pr && opts.resetPlayed && pr.remaining < pr.total ? toolBtn('출제 기록 초기화', async () => {
+      if (await Kit.confirm(`${opts.resetPlayedLabel || '이 게임'}의 출제 기록을 초기화할까요? 이미 나온 문제가 다시 출제될 수 있어요.`, { ok: '초기화' })) opts.resetPlayed();
+    }, { title: '이미 출제된 문제를 다시 낼 수 있게 합니다' }) : null;
+    const tools = h('div', { class: 'deck-tools' },
+      live ? toolGroup('타이머',
+        round.status === 'playing' ? toolBtn('일시정지', act('pause')) : toolBtn('재개', act('resume')),
+        toolBtn('−10초', act('adjustTime', { seconds: -10 })),
+        toolBtn('+10초', act('adjustTime', { seconds: 10 }))) : null,
+      round.history.length ? toolGroup('판정', toolBtn('↶ 방금 판정 취소', act('undo'), { title: '마지막 정답/패스를 취소합니다 (정답이었다면 1점 차감)' })) : null,
+      h('div', { class: 'spacer' }),
+      live ? toolGroup('라운드', toolBtn('라운드 종료', act('end'), { kind: 'danger' }))
+        : toolGroup('라운드', resetPlayed, round.status === 'ended' ? toolBtn('대기 상태로', act('newRound')) : null));
 
     mount(root,
-      h('div', { class: 'qk-admin' },
-        h('div', { class: 'qk-admin-top' },
-          h('div', { class: 'stack-sm' },
-            h('div', { class: 'label' }, '진행 방식'),
-            h('div', { class: 'seg' },
-              [['team', '팀전'], ['solo', '개인전']].map(([m, label]) => h('button', {
-                class: `seg-btn ${(round.mode || 'team') === m ? 'on plain' : ''}`, disabled: live && (round.mode || 'team') !== m,
-                title: live ? '라운드를 끝낸 뒤 바꿀 수 있어요' : '', on: { click: act('setMode', { mode: m }) },
-              }, label))),
-            solo ? h('div', { class: 'faint link-sm' }, '정답을 누를 때 맞힌 사람을 고르세요 · 소속 팀에도 +1')
-              : teams.length
-                ? h('div', { class: 'seg seg-wrap' }, teams.map((t) => h('button', {
-                  class: `seg-btn tc ${round.team === t.id ? 'on' : ''}`, style: { '--tc': t.color }, on: { click: act('setTeam', { team: t.id }) },
-                }, t.name)))
-                : h('div', { class: 'faint link-sm' }, '팀이 없어요 — 개인전으로 진행하거나 팀을 추가하세요')),
-          h('div', { class: 'stack-sm', style: { textAlign: 'center' } },
-            h('div', { class: 'label' }, `타이머 · ${STATUS_LABEL[round.status]}`),
-            Kit.timerEl(timer, 'qk-admin-timer')),
-          h('div', { class: 'stack-sm' },
-            h('div', { class: 'label' }, '이번 라운드'),
-            h('div', { class: 'row' }, h('span', { class: 'badge badge-primary' }, `정답 ${round.stats.correct}`), h('span', { class: 'badge badge-ghost' }, `패스 ${round.stats.pass}`)),
-            pr ? h('div', { class: 'faint link-sm', title: '앞 팀이 진행한 문제는 다시 나오지 않아요' }, `남은 문제 ${pr.remaining} / ${pr.total}`) : null)),
-
-        current,
-
-        // 메인 액션: 상태마다 지금 눌러야 할 버튼 하나(또는 정답/패스 둘)만 크게
-        round.status === 'playing' && solo
-          ? scorerPicker(st, api, (playerId) => api.act('correct', { playerId }), act('pass'))
-          : round.status === 'playing'
-          ? h('div', { class: 'qk-admin-judge' },
-            h('button', { class: 'btn btn-primary btn-xl', on: { click: act('correct') } }, '정답'),
-            h('button', { class: 'btn btn-ghost btn-xl', on: { click: act('pass') } }, '패스'))
-          : h('div', { class: 'qk-admin-main' },
-            round.status === 'paused'
-              ? h('button', { class: 'btn btn-primary btn-xl', on: { click: act('resume') } }, '▶ 재개')
-              : h('button', { class: 'btn btn-primary btn-xl', on: { click: round.status === 'ended' ? async () => { await api.act('newRound'); await api.act('start'); } : act('start') } },
-                round.status === 'ended' ? '▶ 새 라운드 시작' : '▶ 라운드 시작')),
-
-        // 보조 조작: 작게 한 줄
-        h('div', { class: 'qk-admin-tools' },
-          round.status === 'playing' ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: act('pause') } }, '일시정지') : null,
-          live ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: act('adjustTime', { seconds: 10 }) } }, '+10초') : null,
-          live ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: act('adjustTime', { seconds: -10 }) } }, '−10초') : null,
-          round.history.length ? h('button', { class: 'btn btn-sm btn-ghost', title: '마지막 정답/패스 기록을 취소합니다 (정답이었다면 1점 차감)', on: { click: act('undo') } }, '↶ 마지막 판정 취소') : null,
-          live ? null : resetPlayedBtn,
-          h('div', { class: 'spacer' }),
-          live ? h('button', { class: 'btn btn-sm btn-danger', on: { click: act('end') } }, '라운드 종료') : null,
-          round.status === 'ended' ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: act('newRound') } }, '대기 상태로') : null),
-
-        h('details', { class: 'card qk-admin-history', open: round.status === 'ended' },
-          h('summary', { class: 'heading-sm' }, `이번 라운드 기록 (${round.history.length})`),
+      h('div', { class: 'qk-admin deck' },
+        setup, status, current, primary, tools,
+        h('details', { class: 'qk-admin-history deck-history', open: round.status === 'ended' },
+          h('summary', null, `이번 라운드 기록 (${round.history.length})`),
           h('div', { style: { marginTop: '12px' } }, historyList(round.history, { showImage: !!opts.imageOf, imageOf: opts.imageOf })))));
   }
 
@@ -251,9 +283,9 @@
     filter();
     if (search && pickFocus) setTimeout(() => { if (search.isConnected) { search.focus(); const n = search.value.length; search.setSelectionRange(n, n); } }, 0);
     return h('div', { class: 'qk-pick' },
-      h('div', { class: 'row row-wrap' }, h('div', { class: 'label grow', style: { margin: 0 } }, '맞힌 사람을 누르면 정답 처리 (+1)'),
+      h('div', { class: 'row row-wrap' }, h('div', { class: 'deck-field-label grow' }, `맞힌 사람 (${players.length}명)`),
         search,
-        h('button', { class: 'btn btn-ghost', style: { minWidth: '120px' }, on: { click: onPass } }, '패스')),
+        onPass ? h('button', { class: 'btn btn-ghost deck-btn', on: { click: onPass } }, '패스') : null),
       players.length ? h('div', { class: 'qk-pick-grid' }, btns.map((b) => b.el)) : h('div', { class: 'empty' }, '참가자가 없어요'),
       none);
   }
@@ -446,5 +478,5 @@
     return zone;
   }
 
-  window.QuizKit = { renderPlayer, renderAdminControl, durationForm, questionManager, historyList, bulkImageZone, scorerPicker, hintCard };
+  window.QuizKit = { renderPlayer, renderAdminControl, durationForm, questionManager, historyList, bulkImageZone, scorerPicker, hintCard, contextLine, toolGroup, toolBtn };
 })();

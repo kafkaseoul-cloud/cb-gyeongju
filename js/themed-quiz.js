@@ -215,7 +215,7 @@
         const themes = themesOf(ctx);
         if (!p.theme || !p.round) {
           mount(root, h('div', { class: 'stack' },
-            h('div', { class: 'label' }, '테마를 선택하세요'),
+            h('div', { class: 'deck-field-label' }, '테마를 고르세요 · 누르면 바로 라운드 준비 화면으로 넘어가요'),
             themes.length ? h('div', { class: 'bt-admin-themes' }, themes.map((t) => {
               const pr = E.progress(t.questions, (ctx.played || {})[t.id]);
               return h('button', { class: `bt-admin-theme ${pr.remaining ? '' : 'is-done'}`, on: { click: () => api.act('selectTheme', { themeId: t.id }) } },
@@ -232,11 +232,8 @@
         const r = roundOf(ctx);
         const panel = h('div');
         mount(root, h('div', { class: 'stack' },
-          h('div', { class: 'row row-wrap' },
-            h('span', { class: 'badge', style: { fontSize: '15px', padding: '6px 14px' } }, titleOf(p.theme)),
-            cfg.note ? h('span', { class: 'faint link-sm' }, cfg.note) : null,
-            h('div', { class: 'spacer' }),
-            h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => api.act('backToThemes') } }, '테마 변경')),
+          QuizKit.contextLine('테마', titleOf(p.theme), cfg.note,
+            QuizKit.toolBtn('테마 바꾸기', () => api.act('backToThemes'), { title: '테마 목록으로 돌아가요 (진행 중이면 일시정지)' })),
           panel));
         QuizKit.renderAdminControl(panel, E.adminView(r.pub, r.priv), api, {
           showImageToAll: !!cfg.revealAnswer,
