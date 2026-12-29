@@ -86,7 +86,7 @@
 .chat-form .input { flex: 1; }
 
 /* ───── 게임 선택 ───── */
-.select { display: grid; gap: var(--s-xl); }
+.select-screen { display: grid; gap: var(--s-xl); }
 .select-hero { display: grid; gap: 10px; }
 .select-hero p { margin: 0; }
 .game-list { display: grid; gap: var(--s-md); grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }

@@ -1,0 +1,68 @@
+/* ==========================================================================
+   관리자 화면 UX 정리 (메뉴 깊이 · 점수판 · 도구 묶음 · 게임 설정)
+   다른 스타일 뒤에 로드된다.
+   ========================================================================== */
+
+/* ───── 메뉴: 게임 설정 아래 한 단계 들여쓰기 ───── */
+.nav-group:first-child { margin-top: 4px; }
+.nav-parent .nav-caret {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px -6px -4px 0;
+  border-radius: 6px; color: var(--ink-faint); font-size: 16px; line-height: 1;
+  transition: transform .15s ease, background-color .15s ease;
+}
+.nav-parent .nav-caret:hover { background: rgba(255,255,255,0.08); color: var(--ink); }
+.nav-parent .nav-caret.open { transform: rotate(90deg); }
+.nav-parent.has-on { color: var(--ink); }
+.nav-row.nav-sub { padding-top: 7px; padding-bottom: 7px; padding-left: 44px; font-size: 13px; }
+.nav-row.nav-sub::after {
+  content: ""; position: absolute; left: 23px; top: 0; bottom: 0; width: 1px; background: var(--hairline);
+}
+.nav-row.nav-sub .nav-icon { width: 18px; font-size: 13px; }
+.nav-row.nav-sub.on { background: var(--surface-2); }
+.nav-row.nav-sub.on::after { background: var(--primary-text, #2997ff); width: 2px; left: 22px; }
+
+/* ───── 상단: 참가자 화면 단계 표시 ───── */
+.phase-pill { background: var(--primary-soft, rgba(10,132,255,.18)); color: var(--primary-text, #2997ff); font-weight: 600; }
+.phase-pill.is-game { background: rgba(48, 209, 88, 0.16); color: #30d158; }
+
+/* ───── 점수판: 점수만 ───── */
+.admin-scorebar[hidden] { display: none !important; }
+.admin-scorebar, .admin-scorebar.admin-scorebar-n { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.admin-scorebar.admin-scorebar-empty { grid-template-columns: minmax(0, 1fr); }
+.scorebar-empty { padding: 10px 16px; border-radius: var(--r-md); background: var(--surface); gap: 10px; }
+.team-name-input { cursor: text; border-radius: 4px; }
+.team-name-input:hover { background: rgba(255,255,255,0.06); }
+
+/* ───── 진행 화면 ───── */
+.steps-label { margin: 0; }
+.steps-label .faint { font-weight: 400; text-transform: none; letter-spacing: 0; }
+
+/* ───── 참가자 · 팀: 도구 묶음 ───── */
+.toolbar-card { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 28px; padding: 14px 18px; }
+.tool-group { display: grid; gap: 6px; }
+.tool-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--ink-faint); }
+.toolbar-hint { flex-basis: 100%; }
+.team-col-head .team-del { min-height: 26px; width: 26px; padding: 0; font-size: 12px; opacity: 0.45; }
+.team-col-head .team-del:hover { opacity: 1; color: #ff375f; }
+
+/* ───── 게임 설정 (개요) ───── */
+.settings-intro { display: grid; gap: 4px; }
+.game-settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+.game-setting-card {
+  display: grid; gap: 12px; text-align: left; cursor: pointer; color: var(--ink);
+  border: 1px solid var(--hairline); font: inherit;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.game-setting-card:hover { border-color: var(--primary-text, #2997ff); background: var(--surface-2); }
+.game-setting-icon { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--surface-2); font-size: 26px; flex: none; }
+.game-setting-meta { gap: 6px; min-height: 24px; }
+.game-setting-go { justify-self: end; color: var(--primary-text, #2997ff); font-weight: 600; font-size: 14px; }
+
+/* 게임별 설정 화면 머리말 */
+.content-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-bottom: 4px; border-bottom: 1px solid var(--hairline); }
+
+/* ───── 좁은 화면: 가로 메뉴에서는 하위 메뉴를 숨기고 '게임 설정' 개요에서 고른다 ───── */
+@media (max-width: 860px) {
+  .nav-row.nav-sub, .nav-parent .nav-caret { display: none; }
+  .toolbar-card { gap: 12px 18px; }
+}
