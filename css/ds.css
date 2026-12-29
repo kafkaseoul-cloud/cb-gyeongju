@@ -1,0 +1,111 @@
+/* ==========================================================================
+   디자인 시스템 레이어 (Apple + Nike 차용) — 가장 마지막에 로드
+   원칙
+   - 색: 검정 바탕 · 흰 글자 · 회색 면 하나 · 강조색은 파랑 하나 (Apple Action Blue)
+   - 버튼: 모양은 알약 하나, 크기는 3단계(36 · 44 · 72px)만. 같은 줄 버튼은 같은 너비
+   - 구분: 그림자 대신 1px 헤어라인과 면 색 차이
+   - 이름표: 작은 대문자형 캡션(12px/600) → 값(큰 글자) 순서로 위계 고정
+   ========================================================================== */
+
+:root {
+  --ds-h-s: 36px;   /* 작은 버튼 */
+  --ds-h-m: 44px;   /* 기본 버튼 · 토글 · 입력 (터치 최소 44px) */
+  --ds-h-l: 72px;   /* 지금 눌러야 할 큰 버튼 */
+  --ds-line: rgba(255, 255, 255, 0.1);
+  --ds-gap: 16px;
+}
+
+/* ───── 버튼 크기 3단계로 정리 ───── */
+.btn { min-height: var(--ds-h-m); border-radius: 9999px; font-weight: 600; letter-spacing: -0.01em; }
+.btn-sm { min-height: var(--ds-h-s); padding: 0 16px; font-size: 13px; font-weight: 600; }
+.btn:active:not(:disabled) { transform: scale(0.96); }
+.btn-danger { box-shadow: inset 0 0 0 1px rgba(255, 69, 58, 0.55); }
+
+/* ───── 공통 이름표 ───── */
+.deck-field-label, .deck-group-label, .deck-stat-label, .deck-context-label {
+  font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink-faint); line-height: 1.4;
+}
+.deck-field-label .faint { font-weight: 400; letter-spacing: 0; }
+.deck-field-note { min-height: var(--ds-h-m); display: flex; align-items: center; color: var(--ink-dim); font-size: 14px; } /* 안내는 글자만 — 버튼·입력칸처럼 보이지 않게 */
+
+/* ───── 진행 패널 머리 ───── */
+.game-panel { padding: 24px; gap: 20px; }
+.panel-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--ds-line); }
+.panel-head-icon { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--surface-2); font-size: 26px; flex: none; }
+.panel-head-title { margin: 2px 0 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+
+/* ───── 진행 패널 뼈대 ───── */
+.deck { display: grid; gap: var(--ds-gap); }
+
+/* 맥락 줄: 정보는 글자로만 (버튼처럼 보이지 않게) */
+.deck-context { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding-bottom: 14px; border-bottom: 1px solid var(--ds-line); }
+.deck-context-value { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.deck-context-note { color: var(--ink-faint); font-size: 13px; }
+
+/* 맥락 줄 바로 뒤에 상태 줄이 오면 선이 겹치지 않게 */
+.deck-context + .deck-status { border-top: 0; margin-top: calc(var(--ds-gap) * -1); }
+
+/* ① 설정 줄: 칸을 꽉 채운 토글 */
+.deck-setup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-gap); }
+.deck-field { display: grid; gap: 8px; align-content: start; }
+.seg.seg-fill { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; padding: 4px; border-radius: 9999px; background: var(--surface-2); gap: 4px; }
+.seg.seg-fill .seg-btn { min-height: calc(var(--ds-h-m) - 8px); border-radius: 9999px; font-size: 15px; font-weight: 600; justify-content: center; text-align: center; }
+
+/* ② 상태 줄: 3칸 고정, 헤어라인으로 구분 */
+.deck-status { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); border-top: 1px solid var(--ds-line); border-bottom: 1px solid var(--ds-line); }
+.deck-status.deck-status-one { grid-template-columns: 1fr; }
+.deck-stat { display: grid; align-content: center; justify-items: center; gap: 4px; padding: 14px 8px; text-align: center; }
+.deck-stat + .deck-stat { border-left: 1px solid var(--ds-line); }
+.deck-stat-value { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.deck-stat-sub { color: var(--ink-faint); font-size: 12px; }
+.deck-stat-timer .qk-admin-timer, .deck-stat-timer .zb-admin-timer { font-size: 56px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
+.deck-status-one .zb-admin-timer { font-size: 96px; padding: 8px 0; }
+
+/* ④ 주 조작: 큰 알약, 정답 | 패스 는 항상 같은 자리 */
+.deck-main { display: grid; }
+.deck-judge { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.deck-big { min-height: var(--ds-h-l); width: 100%; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; border-radius: 9999px; }
+.deck-big.btn-ghost { background: var(--surface-3); }
+.deck-judge-note { display: flex; align-items: center; justify-content: center; min-height: var(--ds-h-l); padding: 0 16px; color: var(--ink-faint); font-size: 14px; text-align: center; }
+
+/* ⑤ 보조 조작: 이름표 + 같은 크기 버튼 묶음 */
+.deck-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 24px; padding-top: 16px; border-top: 1px solid var(--ds-line); }
+.deck-tools:not(:has(.btn)) { display: none; }
+.deck-group { display: grid; gap: 6px; }
+.deck-group-btns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(104px, 1fr); gap: 8px; }
+.deck-btn { min-height: var(--ds-h-m); padding: 0 18px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+
+/* 좀비 게임 개인 점수: 보조 크기 */
+.deck-section .deck-judge .deck-big { min-height: var(--ds-h-m); font-size: 15px; }
+
+/* ⑥ 기록 / 구획 */
+.deck-history { border-top: 1px solid var(--ds-line); padding-top: 14px; background: transparent; }
+.deck-history summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink-dim); }
+.deck-section { border-top: 1px solid var(--ds-line); padding-top: 16px; }
+
+/* 개인전 정답자 고르기: 검색칸 높이 맞춤 */
+.qk-pick .qk-pick-search { min-height: var(--ds-h-m); border-radius: 9999px; }
+.qk-pick-btn { min-height: var(--ds-h-m); border-radius: 12px; }
+
+/* 테마 고르기 카드 */
+.bt-admin-theme { border-radius: 18px; border: 1px solid var(--ds-line); }
+
+/* ───── 정답/패스 알림: 짧고 가볍게 (게임을 가리지 않도록) ───── */
+.flash { background: rgba(0, 0, 0, 0.35); backdrop-filter: none; animation: ds-flash-in 0.12s ease; }
+.flash-card { padding: 24px 28px; min-width: min(80vw, 340px); animation: ds-pop 0.22s cubic-bezier(.2, 1.3, .4, 1); }
+.flash-card .t { font-size: clamp(40px, 10vw, 72px); }
+.flash-card .s { margin-top: 10px; font-size: clamp(18px, 4.5vw, 26px); }
+@keyframes ds-flash-in { from { opacity: 0; } }
+@keyframes ds-pop { from { transform: scale(0.92); opacity: 0; } }
+
+/* ───── 좁은 화면 ───── */
+@media (max-width: 720px) {
+  .deck-setup { grid-template-columns: 1fr; }
+  .deck-stat-timer .qk-admin-timer { font-size: 44px; }
+  .deck-stat-value { font-size: 24px; }
+  .deck-tools { align-items: stretch; }
+  .deck-tools > .spacer { display: none; }
+  .deck-group { width: 100%; }
+  .deck-big { min-height: 60px; font-size: 20px; }
+  .deck-judge-note { min-height: 60px; font-size: 13px; }
+}
