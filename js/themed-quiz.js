@@ -223,7 +223,7 @@
                 h('strong', { class: 'heading-sm' }, t.name),
                 h('span', { class: 'faint link-sm' }, pr.remaining === pr.total ? `${pr.total}문제` : pr.remaining ? `남은 문제 ${pr.remaining} / ${pr.total}` : `모두 출제됨 · ${pr.total}문제`));
             }))
-              : h('div', { class: 'empty' }, '테마가 없어요. 콘텐츠 관리에서 추가하세요.')));
+              : h('div', { class: 'empty' }, '테마가 없어요. ⚙️ 게임 설정에서 추가하세요.')));
           return;
         }
         const theme = themes.find((t) => t.id === p.theme.id);

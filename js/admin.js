@@ -20,6 +20,7 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
     loaded: new Set(),
     state: null,
     page: store.get('pg.admin.page', 'control'),
+    navOpen: store.get('pg.admin.navOpen', { games: true }),
     chat: [],
     unread: 0,
     loaded_: {},
@@ -328,16 +329,26 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
   const joinUrlOf = (st) => st.joinUrl || defaultJoinUrl();
 
   // ───────── 공통 렌더 ─────────
+  // 메뉴: 행사 당일 쓰는 것(진행)과 미리 준비하는 것(설정)을 나누고, 게임별 설정은 '게임 설정' 아래 한 단계 들여쓴다
   const PAGES = () => [
+    { group: '행사 진행' },
     { id: 'control', icon: '🎮', label: '진행' },
     { id: 'players', icon: '👥', label: '참가자 · 팀' },
-    { group: '콘텐츠 관리' },
-    ...S.state.games.map((g) => ({ id: `content:${g.id}`, icon: g.icon, label: g.name })),
-    { group: '기타' },
     { id: 'chat', icon: '💬', label: '대기실 채팅' },
-    { id: 'settings', icon: '📱', label: 'QR · 설정' },
+    { group: '준비 · 설정' },
+    { id: 'games', icon: '⚙️', label: '게임 설정', parent: true },
+    ...S.state.games.map((g) => ({ id: `content:${g.id}`, icon: g.icon, label: g.name, sub: 'games' })),
+    { id: 'settings', icon: '🗂️', label: '행사 설정' },
   ];
   const PHASE = { lobby: '① 대기실', select: '② 게임 선택', game: '③ 게임 진행' };
+  const SCOREBAR_PAGES = ['control', 'players']; // 점수판은 진행·참가자 화면에서만 보여 준다
+  const pageTitle = (id) => {
+    const all = PAGES();
+    const p = all.find((x) => x.id === id);
+    if (!p) return null;
+    const parent = p.sub && all.find((x) => x.id === p.sub);
+    return parent ? `${parent.icon} ${parent.label}  ›  ${p.icon} ${p.label}` : `${p.icon} ${p.label}`;
+  };
 
   function render() {
     const st = S.state;
@@ -346,25 +357,42 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
     $('#online-count').textContent = `접속 ${online}명 / 전체 ${st.players.length}명`;
     const pill = $('#phase-pill');
     const gname = st.currentGameId ? (st.games.find((g) => g.id === st.currentGameId) || {}).name : '';
-    pill.textContent = st.phase === 'game' ? `${PHASE.game} · ${gname}` : PHASE[st.phase];
-    pill.className = `badge ${st.phase === 'game' ? '' : 'badge-primary'}`;
-    keyed($('#scorebar'), st.teams, renderScoreAdmin);
+    pill.textContent = `참가자 화면: ${st.phase === 'game' ? `${PHASE.game} · ${gname}` : PHASE[st.phase]}`;
+    pill.title = '지금 참가자 휴대폰에 보이는 단계';
+    pill.className = `badge phase-pill ${st.phase === 'game' ? 'is-game' : ''}`;
+    keyed($('#scorebar'), [st.teams, S.page === 'players'], renderScoreAdmin);
+    $('#scorebar').hidden = !SCOREBAR_PAGES.includes(S.page);
     renderNav();
     renderPage(false);
   }
 
   function renderNav() {
     if (!S.state) return;
-    keyed($('#nav'), [S.page, S.unread, S.state.games], (el) => mount(el, PAGES().map((p) => p.group
-      ? h('div', { class: 'nav-group' }, p.group)
-      : h('button', { class: `nav-row ${S.page === p.id ? 'on' : ''}`, on: { click: () => go(p.id) } },
-        h('span', { class: 'nav-icon' }, p.icon), h('span', { class: 'grow ellipsis' }, p.label),
-        p.id === 'chat' && S.unread ? h('span', { class: 'badge' }, S.unread) : null))));
+    const cur = PAGES().find((p) => p.id === S.page) || {};
+    const openOf = (id) => cur.sub === id || S.page === id || !!S.navOpen[id];
+    keyed($('#nav'), [S.page, S.unread, S.state.games, S.navOpen], (el) => mount(el, PAGES().map((p) => {
+      if (p.group) return h('div', { class: 'nav-group' }, p.group);
+      if (p.sub && !openOf(p.sub)) return null;
+      const open = p.parent && openOf(p.id);
+      return h('button', {
+        class: `nav-row ${S.page === p.id ? 'on' : ''} ${p.sub ? 'nav-sub' : ''} ${p.parent ? 'nav-parent' : ''} ${p.parent && cur.sub === p.id ? 'has-on' : ''}`,
+        'aria-expanded': p.parent ? String(open) : null,
+        on: { click: () => { if (p.parent) S.navOpen = { ...S.navOpen, [p.id]: true }; go(p.id); } },
+      },
+      h('span', { class: 'nav-icon' }, p.icon), h('span', { class: 'grow ellipsis' }, p.label),
+      p.id === 'chat' && S.unread ? h('span', { class: 'badge' }, S.unread) : null,
+      p.parent ? h('span', {
+        class: `nav-caret ${open ? 'open' : ''}`, title: open ? '접기' : '펼치기',
+        on: { click: (e) => { e.stopPropagation(); S.navOpen = { ...S.navOpen, [p.id]: !open }; store.set('pg.admin.navOpen', S.navOpen); renderNav(); } },
+      }, '›') : null);
+    })));
   }
 
   function go(page) {
     S.page = page;
     store.set('pg.admin.page', page);
+    $('#scorebar').hidden = !SCOREBAR_PAGES.includes(page);
+    if (S.state) keyed($('#scorebar'), [S.state.teams, page === 'players'], renderScoreAdmin);
     if (page === 'chat') S.unread = 0;
     renderNav();
     renderPage(true);
@@ -375,30 +403,33 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
     const st = S.state;
     const list = st.teamList;
     el.classList.toggle('admin-scorebar-n', list.length !== 2);
+    el.classList.toggle('admin-scorebar-empty', !list.length);
     const side = (t) => {
-      const name = h('input', { class: 'team-name-input', value: t.name, maxlength: 12, 'aria-label': `${t.id}팀 이름`,
+      const name = h('input', { class: 'team-name-input', value: t.name, maxlength: 12, 'aria-label': `${t.id}팀 이름`, title: '눌러서 팀 이름 바꾸기',
         on: { change: () => action('setTeamName', { team: t.id, name: name.value }), keydown: (e) => { if (e.key === 'Enter') name.blur(); } } });
       return h('div', { class: 'admin-team tc', style: { '--tc': t.color } },
-        h('div', { class: 'grow stack-sm', style: { gap: '2px' } },
-          h('span', { class: 'link-sm row', style: { opacity: 0.8, gap: '4px' } }, `TEAM ${t.id}`,
-            h('button', { class: 'btn btn-icon btn-dark team-del', title: '팀 삭제', on: { click: async () => {
-              if (await Kit.confirm(`${t.name}을(를) 삭제할까요? 팀원은 미배정이 되고 개인 점수는 유지돼요.`, { ok: '삭제', danger: true })) action('removeTeam', { team: t.id });
-            } } }, '✕')),
-          name),
-        h('button', { class: 'btn btn-icon btn-dark', title: '-1', on: { click: () => action('addScore', { team: t.id, delta: -1 }) } }, '−'),
+        h('div', { class: 'grow stack-sm', style: { gap: '2px' } }, h('span', { class: 'link-sm', style: { opacity: 0.8 } }, `TEAM ${t.id}`), name),
+        h('button', { class: 'btn btn-icon btn-dark', title: '-1', 'aria-label': `${t.name} 1점 빼기`, on: { click: () => action('addScore', { team: t.id, delta: -1 }) } }, '−'),
         h('button', { class: 'admin-pts', title: '클릭해서 점수 직접 입력', on: { click: () => {
           const v = prompt(`${t.name} 점수 입력`, t.score);
           if (v !== null && v.trim() !== '' && !Number.isNaN(Number(v))) action('setScore', { team: t.id, score: Number(v) });
         } } }, t.score),
-        h('button', { class: 'btn btn-icon btn-dark', title: '+1', on: { click: () => action('addScore', { team: t.id, delta: 1 }) } }, '+'));
+        h('button', { class: 'btn btn-icon btn-dark', title: '+1', 'aria-label': `${t.name} 1점 더하기`, on: { click: () => action('addScore', { team: t.id, delta: 1 }) } }, '+'));
     };
-    mount(el, list.map(side),
-      h('div', { class: 'admin-score-tools' },
-        list.length < Kit.TEAM_IDS.length ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => action('addTeam') } }, '+ 팀 추가') : null,
-        h('button', { class: 'btn btn-sm btn-ghost', title: '팀 점수와 개인 점수를 모두 0으로', on: { click: async () => {
-          if (await Kit.confirm('팀 점수·개인 점수를 모두 0점으로 만들고, 진행 중이던 게임도 처음 상태로 되돌릴까요? (이미 낸 문제 기록은 유지돼요)', { ok: '초기화', danger: true })) action('resetScores');
-        } } }, '점수 초기화'),
-        list.length ? null : h('span', { class: 'faint link-sm' }, '팀 없음 · 개인전으로 진행')));
+    if (!list.length) {
+      mount(el, h('div', { class: 'scorebar-empty row' },
+        h('span', { class: 'muted grow' }, '팀이 없어요 · 개인전으로 진행 중 (개인 점수만 기록돼요)'),
+        S.page === 'players' ? null : h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => go('players') } }, '팀 만들기 →')));
+      return;
+    }
+    mount(el, list.map(side));
+  }
+
+  /** 점수 초기화 (참가자 · 팀 화면) */
+  async function confirmResetScores() {
+    if (await Kit.confirm('팀 점수·개인 점수를 모두 0점으로 만들고, 진행 중이던 게임도 처음 상태로 되돌릴까요? (이미 낸 문제 기록은 유지돼요)', { ok: '점수 초기화', danger: true })) {
+      if (await action('resetScores')) Kit.toast('점수를 초기화했어요.');
+    }
   }
 
   function renderPage(force) {
@@ -406,14 +437,15 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
     const page = $('#page');
     const st = S.state;
     if (page._page !== S.page || force) { page._page = S.page; page._key = null; page.replaceChildren(); page._sections = {}; page.classList.remove('is-game'); }
-    const titleOf = PAGES().find((p) => p.id === S.page);
-    if (!titleOf) { go('control'); return; }
-    $('#page-title').textContent = `${titleOf.icon} ${titleOf.label}`;
+    const title = pageTitle(S.page);
+    if (!title) { go('control'); return; }
+    $('#page-title').textContent = title;
 
     if (S.page === 'control') return pageControl(page, st);
     if (S.page === 'players') return keyed(page, [st.players, st.teams], () => pagePlayers(page, st));
     if (S.page === 'chat') return pageChat(page, force);
     if (S.page === 'settings') return keyed(page, [st.title, st.joinUrl], () => pageSettings(page, st));
+    if (S.page === 'games') return keyed(page, [st.games.map((g) => [g.id, gameSummary(g.id)]), st.currentGameId, st.phase], () => pageGames(page, st));
     if (S.page.startsWith('content:')) return pageContent(page, st, S.page.slice(8));
   }
 
@@ -446,13 +478,14 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
       }, h('span', { class: 'step-num' }, num), h('span', { class: 'grow' }, h('strong', null, title), h('span', { class: 'link-sm muted' }, desc)));
       const online = st.players.filter((p) => p.online).length;
       const joinUrl = joinUrlOf(st);
-      mount(el, h('div', { class: 'stack' },
+      mount(el, h('div', { class: 'stack-sm' },
+        h('div', { class: 'label steps-label' }, '참가자 화면 단계', h('span', { class: 'faint' }, ' · 누르면 참가자 휴대폰 화면이 바로 바뀌어요')),
         h('div', { class: 'steps' },
           step('lobby', '1', '대기실', `입장 · 채팅 (접속 ${online}명)`, st.phase === 'lobby' ? null : async () => {
             if (await Kit.confirm('대기실로 돌아갈까요? 참가자 화면이 대기실로 바뀝니다.')) action('setPhase', { phase: 'lobby' });
           }),
           step('select', '2', '게임 선택', '참가자에게 게임 목록 표시', st.phase === 'select' ? null : () => action('setPhase', { phase: 'select' })),
-          step('game', '3', '게임 진행', st.currentGameId ? (st.games.find((g) => g.id === st.currentGameId) || {}).name : '아래에서 게임을 고르세요', null)),
+          step('game', '3', '게임 진행', st.currentGameId ? (st.games.find((g) => g.id === st.currentGameId) || {}).name : '게임을 고르면 자동으로 넘어가요', null)),
         st.phase === 'lobby'
           ? h('div', { class: 'card-blurple lobby-cta' },
             h('div', { class: 'qr-mini', title: joinUrl }, h('img', { src: qrSrc(joinUrl), alt: '입장 QR' })),
@@ -488,7 +521,10 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
     }
 
     section(page, 'games', [st.games, st.currentGameId], (el) => mount(el, h('div', { class: 'stack-sm' },
-      h('div', { class: 'label' }, st.phase === 'game' ? '다른 게임으로 바꾸기' : '진행할 게임을 고르세요'),
+      st.phase === 'game'
+        ? h('div', { class: 'label' }, '다른 게임으로 바꾸기')
+        : h('div', { class: 'stack-sm' }, h('h3', { class: 'heading-sm' }, '진행할 게임을 고르세요'),
+          h('div', { class: 'faint link-sm' }, '누르면 참가자 화면에서 바로 그 게임이 시작돼요. 문제·시간을 바꾸려면 왼쪽 메뉴의 ⚙️ 게임 설정으로 가세요.')),
       h('div', { class: 'admin-games' }, st.games.map((g) => h('button', {
         class: `admin-game c-${g.color || 'primary'} ${st.currentGameId === g.id ? 'on' : ''}`,
         on: { click: async () => {
@@ -509,8 +545,8 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
       mount(el, h('div', { class: 'card card-xl stack game-panel' },
         h('div', { class: 'row row-wrap' },
           h('h2', { class: 'heading-sm grow' }, `${meta.icon} ${meta.name} 진행`),
-          h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => go(`content:${gid}`) } }, '콘텐츠 관리'),
-          h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => action('setPhase', { phase: 'select' }) } }, '← 게임 선택 화면으로')),
+          h('button', { class: 'btn btn-sm btn-ghost', title: '이 게임의 문제·제한 시간 편집', on: { click: () => go(`content:${gid}`) } }, '⚙️ 문제·시간 설정'),
+          h('button', { class: 'btn btn-sm btn-ghost', title: '참가자 화면을 게임 선택 단계로', on: { click: () => action('setPhase', { phase: 'select' }) } }, '게임 끝내기 → 게임 목록')),
         body));
       if (mod && mod.control) mod.control(body, ctx, gameApi(gid));
       else mount(body, h('div', { class: 'empty' }, '이 게임은 진행 패널이 없어요.'));
@@ -540,22 +576,31 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
       return h('div', { class: `team-col ${t ? 'tc' : ''}`, style: t ? { '--tc': t.color } : null },
         h('div', { class: 'team-col-head row' }, h('strong', { class: 'grow' }, t ? t.name : '미배정'),
           t ? h('span', { class: 'badge badge-ghost' }, `${t.score}점`) : null,
-          h('span', { class: 'badge badge-ghost' }, `${list.length}명`)),
+          h('span', { class: 'badge badge-ghost' }, `${list.length}명`),
+          t ? h('button', { class: 'btn btn-icon btn-ghost team-del', title: `${t.name} 삭제`, 'aria-label': `${t.name} 삭제`, on: { click: async () => {
+            if (await Kit.confirm(`${t.name}을(를) 삭제할까요? 팀원은 미배정이 되고 개인 점수는 유지돼요.`, { ok: '삭제', danger: true })) action('removeTeam', { team: t.id });
+          } } }, '✕') : null),
         list.length ? list.map(prow) : h('div', { class: 'empty', style: { padding: '20px' } }, '없음'));
     };
     const ranked = Kit.rankPlayers(st.players).filter((p) => p.score);
+    const offline = st.players.filter((p) => !p.online).length;
+    const tool = (label, ...btns) => h('div', { class: 'tool-group' }, h('span', { class: 'tool-label' }, label), h('div', { class: 'row row-wrap' }, ...btns));
     mount(page, h('div', { class: 'stack' },
-      h('div', { class: 'row row-wrap' },
-        h('button', { class: 'btn btn-primary', disabled: !teams.length, on: { click: async () => {
-          if (await Kit.confirm(`접속 중인 참가자를 ${teams.length}개 팀에 랜덤으로 나눌까요? 기존 배정은 덮어씁니다.`, { ok: '랜덤 배정' })) action('randomTeams');
-        } } }, '🎲 랜덤 팀 배정'),
-        h('button', { class: 'btn btn-ghost', on: { click: () => action('addTeam') } }, '+ 팀 추가'),
-        h('button', { class: 'btn btn-ghost', on: { click: async () => { if (await Kit.confirm('모든 팀 배정을 해제할까요?')) action('clearTeams'); } } }, '배정 초기화'),
-        h('button', { class: 'btn btn-ghost', on: { click: async () => {
-          if (await Kit.confirm('접속이 끊긴 참가자를 명단에서 삭제할까요?', { ok: '정리', danger: true })) action('removeOffline');
-        } } }, '오프라인 정리'),
-        h('button', { class: 'btn btn-danger', disabled: !st.players.length, on: { click: () => confirmKickAll(st) } }, '모두 내보내기'),
-        h('span', { class: 'faint link-sm' }, '팀이 없어도 개인전으로 진행할 수 있어요 · ± 는 개인 점수')),
+      h('div', { class: 'card toolbar-card' },
+        tool('팀 구성',
+          h('button', { class: 'btn btn-sm btn-primary', disabled: !teams.length || !st.players.length, on: { click: async () => {
+            if (await Kit.confirm(`접속 중인 참가자를 ${teams.length}개 팀에 랜덤으로 나눌까요? 기존 배정은 덮어씁니다.`, { ok: '랜덤 배정' })) action('randomTeams');
+          } } }, '🎲 랜덤 배정'),
+          teams.length < Kit.TEAM_IDS.length ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => action('addTeam') } }, '+ 팀 추가') : null,
+          h('button', { class: 'btn btn-sm btn-ghost', disabled: !st.players.some((p) => p.team), on: { click: async () => { if (await Kit.confirm('모든 팀 배정을 해제할까요?')) action('clearTeams'); } } }, '배정 해제')),
+        tool('점수',
+          h('button', { class: 'btn btn-sm btn-ghost', on: { click: confirmResetScores } }, '점수 초기화')),
+        tool('인원',
+          h('button', { class: 'btn btn-sm btn-ghost', disabled: !offline, on: { click: async () => {
+            if (await Kit.confirm('접속이 끊긴 참가자를 명단에서 삭제할까요?', { ok: '정리', danger: true })) action('removeOffline');
+          } } }, `오프라인 정리${offline ? ` (${offline})` : ''}`),
+          h('button', { class: 'btn btn-sm btn-danger', disabled: !st.players.length, on: { click: () => confirmKickAll(st) } }, '모두 내보내기')),
+        h('div', { class: 'faint link-sm toolbar-hint' }, '팀이 없어도 개인전으로 진행할 수 있어요 · 이름 옆 − + 는 개인 점수 (소속 팀 점수에도 반영) · 팀 이름은 위 점수판에서 눌러서 바꿔요')),
       ranked.length ? h('div', { class: 'card stack' },
         h('h3', { class: 'heading-sm' }, '🏆 개인 순위'),
         h('div', { class: 'leader-list' }, ranked.slice(0, 10).map((p) => h('div', { class: 'leader-row' },
@@ -638,7 +683,7 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
           h('form', { class: 'row', on: { submit: (e) => { e.preventDefault(); action('setTitle', { title: title.value }).then((ok) => ok && Kit.toast('저장했어요.')); } } },
             title, h('button', { class: 'btn btn-primary', type: 'submit' }, '저장'))),
         h('div', { class: 'card stack' },
-          h('h3', { class: 'heading-sm' }, '새 행사 시작'),
+          h('h3', { class: 'heading-sm' }, '⚠️ 새 행사 시작'),
           h('p', { class: 'muted', style: { margin: 0 } }, '참가자 명단 · 채팅 · 점수 · 진행 상태 · 출제 기록을 비웁니다. 문제와 게임 설정은 그대로 남아요.'),
           h('button', { class: 'btn btn-danger', style: { justifySelf: 'start' }, on: { click: async () => {
             if (await Kit.confirm('정말 새 행사를 시작할까요? 참가자 명단과 점수가 모두 지워집니다.', { ok: '초기화', danger: true })) {
@@ -651,12 +696,53 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
           h('button', { class: 'btn btn-ghost', style: { justifySelf: 'start' }, on: { click: logout } }, '관리자 로그아웃')))));
   }
 
-  // ───────── 콘텐츠 관리 ─────────
+  // ───────── 게임 설정 ─────────
+  /** 게임별 요약: 테마 수 · 문제 수 · 이미지 수 · 제한 시간 */
+  function gameSummary(gid) {
+    const adm = S.raw.admin || {};
+    const c = (adm.content || {})[gid] || {};
+    const sec = ((adm.settings || {})[gid] || {}).duration;
+    const qsOf = (o) => Object.values((o && o.questions) || {});
+    const themes = Object.values(c.themes || {});
+    const qs = themes.length ? themes.flatMap(qsOf) : qsOf(c);
+    const parts = [];
+    if (themes.length) parts.push(`테마 ${themes.length}개`);
+    if (themes.length || qs.length) parts.push(`문제 ${qs.length}개`);
+    if (qs.length) parts.push(`이미지 ${qs.filter((q) => q.image).length}장`);
+    if (sec) parts.push(`제한 시간 ${Math.floor(sec / 60)}분${sec % 60 ? ` ${sec % 60}초` : ''}`);
+    return parts;
+  }
+
+  function pageGames(page, st) {
+    mount(page, h('div', { class: 'stack' },
+      h('div', { class: 'settings-intro' },
+        h('p', { class: 'muted', style: { margin: 0 } }, '게임마다 문제·테마·이미지·제한 시간을 미리 준비하는 곳이에요. 여기서 바꿔도 참가자 화면은 바뀌지 않아요.'),
+        h('p', { class: 'faint link-sm', style: { margin: 0 } }, '게임을 시작하려면 🎮 진행 화면에서 고르세요.')),
+      h('div', { class: 'game-settings-grid' }, st.games.map((g) => h('button', { class: 'card game-setting-card', on: { click: () => go(`content:${g.id}`) } },
+        h('div', { class: 'row' }, h('span', { class: 'game-setting-icon' }, g.icon),
+          h('div', { class: 'grow stack-sm', style: { gap: '2px' } }, h('strong', { class: 'heading-sm' }, g.name), h('span', { class: 'faint link-sm' }, g.description)),
+          st.phase === 'game' && st.currentGameId === g.id ? h('span', { class: 'badge badge-ghost' }, '지금 진행 중') : null),
+        h('div', { class: 'row row-wrap game-setting-meta' }, gameSummary(g.id).map((t) => h('span', { class: 'badge badge-ghost' }, t))),
+        h('span', { class: 'game-setting-go' }, '설정 열기 ›'))))));
+  }
+
   function pageContent(page, st, gid) {
     const mod = window.AdminGames[gid];
-    if (!mod || !mod.content) { mount(page, h('div', { class: 'empty' }, '관리할 콘텐츠가 없어요.')); return; }
+    const meta = st.games.find((g) => g.id === gid) || {};
+    const head = () => h('div', { class: 'content-head' },
+      h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => go('games') } }, '‹ 게임 설정'),
+      h('div', { class: 'grow' }),
+      st.phase === 'game' && st.currentGameId === gid
+        ? h('span', { class: 'badge badge-primary' }, '지금 진행 중 · 바꾼 내용은 다음 문제부터 반영')
+        : h('span', { class: 'faint link-sm' }, '설정 화면 · 여기서 바꿔도 참가자 화면은 그대로예요'),
+      st.phase === 'game' && st.currentGameId === gid ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => go('control') } }, '진행 화면으로 ›') : null);
+    if (!mod || !mod.content) { mount(page, head(), h('div', { class: 'empty' }, `${meta.name || '이 게임'}은(는) 설정할 내용이 없어요.`)); return; }
     const ctx = gameCtx(gid);
-    keyed(page, [gid, ctx.content, ctx.settings], () => mod.content(page, ctx, gameApi(gid)));
+    keyed(page, [gid, ctx.content, ctx.settings, st.phase === 'game' && st.currentGameId === gid], () => {
+      const body = h('div', { class: 'stack' });
+      mount(page, head(), body);
+      mod.content(body, ctx, gameApi(gid));
+    });
   }
 
   // ───────── 시작 ─────────

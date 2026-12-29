@@ -99,7 +99,7 @@
       case 'start': {
         if (p.status === 'ended') Object.assign(r, reset(r));
         if (r.pub.status !== 'ready') break;
-        if (!pool.length) throw new Error('등록된 문제가 없습니다. 콘텐츠 관리에서 문제를 추가하세요.');
+        if (!pool.length) throw new Error('등록된 문제가 없어요. ⚙️ 게임 설정에서 문제를 추가하세요.');
         if (!remainingOf(pool, played).length) throw new Error('이 테마의 문제를 모두 출제했어요. 다른 테마를 고르거나 "출제 기록 초기화"를 눌러 주세요.');
         if (r.pub.mode !== 'solo' && !teams.includes(r.pub.team)) {
           if (!teams.length) throw new Error('팀이 없어요. 개인전으로 바꾸거나 상단에서 팀을 추가하세요.');

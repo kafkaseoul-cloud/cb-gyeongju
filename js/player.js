@@ -280,11 +280,12 @@ import { boot, GAMES, buildState, chatList } from './common.js';
     S.view = 'select';
     const ranked = Kit.rankPlayers(st.players).filter((p) => p.score).slice(0, 5);
     keyed($('#view'), ['select', st.games, ranked.map((p) => [p.id, p.score, p.nickname])], (el) => { mount(el,
-      h('section', { class: 'select' },
+      h('section', { class: 'select-screen' },
         h('div', { class: 'card-gradient select-hero' },
           h('div', { class: 'eyebrow', style: { color: 'rgba(255,255,255,.85)' } }, 'GAME SELECT'),
           h('h1', { class: 'display-md' }, '다음 게임은?'),
           h('p', { class: 'body-lg' }, '진행자가 게임을 고르고 있어요. 두근두근!')),
+        h('div', { class: 'label', style: { margin: '0 0 -12px' } }, `오늘의 게임 ${st.games.length}개`),
         h('div', { class: 'game-list' }, st.games.map((g, i) =>
           h('div', { class: `game-card c-${g.color || 'primary'}`, style: { animationDelay: `${i * 80}ms` } },
             h('div', { class: 'game-icon' }, g.icon || '🎮'),
