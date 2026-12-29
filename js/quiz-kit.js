@@ -224,16 +224,38 @@
    * 개인전: 맞힌 사람 고르기 (누르면 바로 정답 처리) + 패스
    * 접속 중인 사람이 먼저, 팀 색 테두리, 현재 점수 표시
    */
+  let pickQuery = ''; // 정답자 검색어 (다시 그려져도 유지, 정답 처리하면 비움)
+  let pickFocus = false; // 검색칸에 입력 중이었는지 (참가자 접속 변화로 다시 그려져도 이어서 입력)
   function scorerPicker(st, api, onPick, onPass) {
     const players = [...st.players].sort((a, b) => (b.online - a.online) || a.joinedAt - b.joinedAt);
+    const norm = (s) => String(s || '').replace(/\s/g, '').toLowerCase();
+    const btns = players.map((p) => ({ p, el: h('button', {
+      class: `qk-pick-btn ${p.online ? '' : 'offline'}`, title: p.team ? Kit.teamName(st, p.team) : '팀 없음',
+      on: { click: () => { pickQuery = ''; pickFocus = false; onPick(p.id); } },
+    }, Kit.avatar(p), h('span', { class: 'ellipsis' }, p.nickname), h('span', { class: 'pts' }, `${p.score || 0}점`)) }));
+    const none = h('div', { class: 'empty', hidden: true }, '일치하는 참가자가 없어요');
+    const filter = () => {
+      const q = norm(pickQuery); let shown = 0;
+      btns.forEach(({ p, el }) => { const ok = !q || norm(p.nickname).includes(q); el.hidden = !ok; if (ok) shown++; });
+      none.hidden = shown > 0;
+    };
+    const search = players.length > 10 ? h('input', {
+      class: 'input qk-pick-search', type: 'search', placeholder: `🔍 닉네임 검색 (${players.length}명)`, value: pickQuery,
+      on: {
+        input: (e) => { pickQuery = e.target.value; filter(); },
+        focus: () => { pickFocus = true; },
+        blur: () => { setTimeout(() => { if (!search.isConnected || document.activeElement !== search) pickFocus = search.isConnected ? false : pickFocus; }, 0); },
+        keydown: (e) => { if (e.key === 'Enter') { const one = btns.filter((b) => !b.el.hidden); if (one.length === 1) one[0].el.click(); } },
+      },
+    }) : null;
+    filter();
+    if (search && pickFocus) setTimeout(() => { if (search.isConnected) { search.focus(); const n = search.value.length; search.setSelectionRange(n, n); } }, 0);
     return h('div', { class: 'qk-pick' },
-      h('div', { class: 'row' }, h('div', { class: 'label grow', style: { margin: 0 } }, '맞힌 사람을 누르면 정답 처리 (+1)'),
+      h('div', { class: 'row row-wrap' }, h('div', { class: 'label grow', style: { margin: 0 } }, '맞힌 사람을 누르면 정답 처리 (+1)'),
+        search,
         h('button', { class: 'btn btn-ghost', style: { minWidth: '120px' }, on: { click: onPass } }, '패스')),
-      players.length
-        ? h('div', { class: 'qk-pick-grid' }, players.map((p) => h('button', {
-          class: `qk-pick-btn ${p.online ? '' : 'offline'}`, title: p.team ? Kit.teamName(st, p.team) : '팀 없음', on: { click: () => onPick(p.id) },
-        }, Kit.avatar(p), h('span', { class: 'ellipsis' }, p.nickname), h('span', { class: 'pts' }, `${p.score || 0}점`))))
-        : h('div', { class: 'empty' }, '참가자가 없어요'));
+      players.length ? h('div', { class: 'qk-pick-grid' }, btns.map((b) => b.el)) : h('div', { class: 'empty' }, '참가자가 없어요'),
+      none);
   }
 
   /** 제한 시간 설정 폼 */

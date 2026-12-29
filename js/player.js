@@ -37,9 +37,9 @@ import { boot, GAMES, buildState, chatList } from './common.js';
     // 퇴장 처리 감지: 입장해 있었는데 내 정보가 사라짐
     const m = me();
     if (m) S.wasJoined = true;
-    else if (S.wasJoined && S.raw.players !== null) {
+    else if (S.wasJoined) {
       S.wasJoined = false;
-      Kit.toast('진행자가 퇴장 처리했어요. 다시 입장할 수 있어요.', 'error');
+      Kit.toast('진행자가 내보냈어요. 다시 입장할 수 있어요.', 'error');
     }
     render();
   };

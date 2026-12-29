@@ -201,16 +201,27 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
   }
 
   // 타이머 종료 감지 (관리자 화면이 열려 있는 동안)
-  setInterval(() => {
+  // 관리자 탭이 뒤로 가면 브라우저가 setInterval을 1초~1분 간격으로 늦춘다.
+  // 워커의 타이머는 그 제한을 받지 않으므로, 워커가 0.4초마다 깨워 주게 한다.
+  const busyUntil = {};
+  function tickGame() {
     if (!S.state || S.state.phase !== 'game') return;
     const gid = S.state.currentGameId;
     const mod = window.AdminGames[gid];
-    if (!mod || !mod.tick || S.busy[gid]) return;
+    if (!mod || !mod.tick || Date.now() < (busyUntil[gid] || 0)) return;
     const type = mod.tick(gameCtx(gid));
     if (!type) return;
-    S.busy[gid] = true;
-    runGame(gid, type).finally(() => { setTimeout(() => { S.busy[gid] = false; }, 800); });
-  }, 400);
+    busyUntil[gid] = Infinity;
+    runGame(gid, type).finally(() => { busyUntil[gid] = Date.now() + 800; });
+  }
+  (function startTicker() {
+    try {
+      const src = 'setInterval(function(){postMessage(0)},400)';
+      const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      w.onmessage = tickGame;
+      w.onerror = () => { w.terminate(); setInterval(tickGame, 400); };
+    } catch { setInterval(tickGame, 400); }
+  })();
 
   // ───────── 세션 명령 ─────────
   const exitMap = async () => {
@@ -233,9 +244,9 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
     setTeamName: ({ team, name }) => ({ [`public/teams/${team}/name`]: String(name || '').trim().slice(0, 12) || `${team}팀` }),
     addScore: ({ team, delta }) => teamScoreMap(team, delta),
     setScore: ({ team, score }) => (S.state.teams[team] ? { [`public/teams/${team}/score`]: Math.trunc(Number(score) || 0) } : {}),
-    /** 팀 점수 + 개인 점수 모두 0으로 */
+    /** 팀 점수 + 개인 점수 모두 0으로, 진행 중이던 게임(라운드)도 처음 상태로. 출제 기록(중복 방지)은 유지 */
     resetScores() {
-      const map = { 'public/pscores': null };
+      const map = { 'public/pscores': null, 'public/games': null, 'admin/rounds': null };
       S.state.teamList.forEach((t) => { map[`public/teams/${t.id}/score`] = 0; });
       return map;
     },
@@ -272,8 +283,17 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
     },
     async kick({ playerId }) {
       const p = S.state.players.find((x) => x.id === playerId);
-      if (p) B.push('chat', { uid: B.user().uid, kind: 'system', nickname: '', text: `${p.nickname} 님이 퇴장 처리되었어요.`, at: B.TIMESTAMP }).catch(() => {});
+      if (p) B.push('chat', { uid: B.user().uid, kind: 'system', nickname: '', text: `${p.nickname} 님이 내보내졌어요.`, at: B.TIMESTAMP }).catch(() => {});
       return { [`players/${playerId}`]: null, [`public/pscores/${playerId}`]: null };
+    },
+    /** 대기실 인원 모두 내보내기 (점수 기록도 함께 삭제, 다시 입장은 가능) */
+    async kickAll() {
+      const ids = Object.keys(S.raw.players || {});
+      if (!ids.length) throw new Error('내보낼 참가자가 없어요.');
+      B.push('chat', { uid: B.user().uid, kind: 'system', nickname: '', text: `진행자가 참가자 ${ids.length}명을 모두 내보냈어요.`, at: B.TIMESTAMP }).catch(() => {});
+      const map = { 'public/pscores': null };
+      ids.forEach((uid) => { map[`players/${uid}`] = null; }); // 보안 규칙상 players 전체를 한 번에 지울 수 없어 한 명씩
+      return map;
     },
     removeOffline() {
       const map = {};
@@ -376,7 +396,7 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
       h('div', { class: 'admin-score-tools' },
         list.length < Kit.TEAM_IDS.length ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => action('addTeam') } }, '+ 팀 추가') : null,
         h('button', { class: 'btn btn-sm btn-ghost', title: '팀 점수와 개인 점수를 모두 0으로', on: { click: async () => {
-          if (await Kit.confirm('팀 점수와 개인 점수를 모두 0점으로 초기화할까요?', { ok: '초기화', danger: true })) action('resetScores');
+          if (await Kit.confirm('팀 점수·개인 점수를 모두 0점으로 만들고, 진행 중이던 게임도 처음 상태로 되돌릴까요? (이미 낸 문제 기록은 유지돼요)', { ok: '초기화', danger: true })) action('resetScores');
         } } }, '점수 초기화'),
         list.length ? null : h('span', { class: 'faint link-sm' }, '팀 없음 · 개인전으로 진행')));
   }
@@ -403,6 +423,18 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
     if (!el) { el = page._sections[id] = h('section', { class: `page-section sec-${id}` }); page.appendChild(el); }
     keyed(el, data, fn);
     return el;
+  }
+
+  // ───────── 내보내기 (대기실 · 참가자 페이지 공통) ─────────
+  async function confirmKick(p) {
+    if (await Kit.confirm(`${p.nickname} 님을 내보낼까요? 다시 입장할 수는 있어요.`, { ok: '내보내기', danger: true })) action('kick', { playerId: p.id });
+  }
+  async function confirmKickAll(st) {
+    const n = st.players.length;
+    if (!n) { Kit.toast('내보낼 참가자가 없어요.', 'error'); return; }
+    if (await Kit.confirm(`참가자 ${n}명을 모두 내보낼까요? 개인 점수도 함께 지워지고, 참가자 화면은 입장 화면으로 돌아가요.`, { ok: `${n}명 모두 내보내기`, danger: true })) {
+      if (await action('kickAll')) Kit.toast(`${n}명을 내보냈어요.`);
+    }
   }
 
   // ───────── 진행 페이지 ─────────
@@ -436,7 +468,21 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
     });
 
     if (st.phase === 'lobby') {
-      section(page, 'games', ['lobby'], (el) => mount(el));
+      // 대기실 인원: 한 명씩 / 모두 내보내기
+      const people = [...st.players].sort((x, y) => (y.online - x.online) || x.joinedAt - y.joinedAt);
+      section(page, 'games', ['lobby', people.map((p) => [p.id, p.nickname, p.online, p.avatar])], (el) => mount(el, h('div', { class: 'card stack lobby-people' },
+        h('div', { class: 'row row-wrap' },
+          h('h3', { class: 'heading-sm grow' }, `👥 대기실 인원 ${people.length}명`),
+          people.some((p) => !p.online) ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: async () => {
+            if (await Kit.confirm('접속이 끊긴 참가자를 명단에서 삭제할까요?', { ok: '정리', danger: true })) action('removeOffline');
+          } } }, `오프라인 ${people.filter((p) => !p.online).length}명 정리`) : null,
+          h('button', { class: 'btn btn-sm btn-danger', disabled: !people.length, on: { click: () => confirmKickAll(st) } }, '모두 내보내기')),
+        people.length
+          ? h('div', { class: 'lobby-people-grid' }, people.map((p) => h('div', { class: `lobby-person ${p.online ? '' : 'offline'}` },
+            h('div', { class: 'avatar-wrap' }, Kit.avatar(p, 'avatar-sm'), h('span', { class: `dot ${p.online ? 'on' : ''}` })),
+            h('span', { class: 'grow ellipsis' }, p.nickname),
+            h('button', { class: 'btn btn-icon btn-ghost lobby-kick', title: `${p.nickname} 내보내기`, 'aria-label': `${p.nickname} 내보내기`, on: { click: () => confirmKick(p) } }, '✕'))))
+          : h('div', { class: 'empty' }, '아직 입장한 참가자가 없어요. QR로 안내해 주세요.'))));
       section(page, 'game', ['lobby'], (el) => mount(el));
       return;
     }
@@ -488,9 +534,7 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
         h('b', null, p.score || 0),
         h('button', { class: 'btn btn-icon btn-ghost btn-xs', on: { click: () => action('playerScore', { playerId: p.id, delta: 1 }) } }, '+')),
       teams.length ? teamSelect(p) : null,
-      h('button', { class: 'btn btn-icon btn-danger', title: '강퇴', on: { click: async () => {
-        if (await Kit.confirm(`${p.nickname} 님을 퇴장시킬까요?`, { ok: '퇴장', danger: true })) action('kick', { playerId: p.id });
-      } } }, '✕'));
+      h('button', { class: 'btn btn-icon btn-danger', title: '내보내기', on: { click: () => confirmKick(p) } }, '✕'));
     const col = (t) => {
       const list = st.players.filter((p) => (p.team || null) === (t ? t.id : null));
       return h('div', { class: `team-col ${t ? 'tc' : ''}`, style: t ? { '--tc': t.color } : null },
@@ -510,6 +554,7 @@ import { boot, GAMES, buildState, chatList, defaultJoinUrl, DEFAULT_PUBLIC } fro
         h('button', { class: 'btn btn-ghost', on: { click: async () => {
           if (await Kit.confirm('접속이 끊긴 참가자를 명단에서 삭제할까요?', { ok: '정리', danger: true })) action('removeOffline');
         } } }, '오프라인 정리'),
+        h('button', { class: 'btn btn-danger', disabled: !st.players.length, on: { click: () => confirmKickAll(st) } }, '모두 내보내기'),
         h('span', { class: 'faint link-sm' }, '팀이 없어도 개인전으로 진행할 수 있어요 · ± 는 개인 점수')),
       ranked.length ? h('div', { class: 'card stack' },
         h('h3', { class: 'heading-sm' }, '🏆 개인 순위'),
