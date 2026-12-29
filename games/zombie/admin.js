@@ -34,30 +34,30 @@
   function scorePanel(ctx, api) {
     const players = [...ctx.players].sort((a, b) => (b.online - a.online) || a.joinedAt - b.joinedAt);
     [...picked].forEach((id) => { if (!players.find((p) => p.id === id)) picked.delete(id); });
-    const box = h('div', { class: 'card stack' });
+    const box = h('div', { class: 'deck-section stack' });
     const paint = () => {
       const n = picked.size;
       mount(box,
         h('div', { class: 'row row-wrap' },
-          h('h3', { class: 'heading-sm grow' }, '🏅 개인 점수 (생존자 등)'),
+          h('div', { class: 'deck-field-label grow' }, `개인 점수 · 생존자 등 (${players.length}명)`),
           h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => {
             if (picked.size === players.length) picked.clear(); else players.forEach((p) => picked.add(p.id));
             paint();
-          } } }, picked.size === players.length && players.length ? '전체 해제' : '전체 선택')),
-        h('p', { class: 'faint link-sm', style: { margin: 0 } }, '점수를 줄 사람을 고른 뒤 +1 을 누르세요. 소속 팀이 있으면 팀 점수에도 더해져요.'),
+          } } }, picked.size === players.length && players.length ? '전체 해제' : '전체 선택'),
+          n ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => { picked.clear(); paint(); } } }, '선택 해제') : null),
+        h('div', { class: 'deck-field-note' }, '점수를 줄 사람을 고른 뒤 +1 을 누르세요. 소속 팀이 있으면 팀 점수에도 더해져요.'),
         players.length ? h('div', { class: 'qk-pick-grid' }, players.map((p) => h('button', {
           class: `qk-pick-btn ${p.online ? '' : 'offline'} ${picked.has(p.id) ? 'sel' : ''}`, 'aria-pressed': picked.has(p.id) ? 'true' : 'false',
           on: { click: () => { if (picked.has(p.id)) picked.delete(p.id); else picked.add(p.id); paint(); } },
         }, Kit.avatar(p), h('span', { class: 'ellipsis' }, p.nickname), h('span', { class: 'pts' }, `${p.score || 0}점`))))
           : h('div', { class: 'empty' }, '참가자가 없어요'),
-        h('div', { class: 'row row-wrap' },
-          h('button', { class: 'btn btn-primary', disabled: !n, on: { click: async () => {
+        h('div', { class: 'deck-judge' },
+          h('button', { class: 'btn btn-primary deck-big', disabled: !n, on: { click: async () => {
             if (await api.act('award', { playerIds: [...picked], delta: 1 })) { Kit.toast(`${n}명에게 +1 했어요.`); picked.clear(); }
           } } }, n ? `선택한 ${n}명 +1` : '+1'),
-          h('button', { class: 'btn btn-ghost', disabled: !n, on: { click: async () => {
+          h('button', { class: 'btn btn-ghost deck-big', disabled: !n, on: { click: async () => {
             if (await api.act('award', { playerIds: [...picked], delta: -1 })) { Kit.toast(`${n}명 −1 했어요.`); picked.clear(); }
-          } } }, '−1'),
-          n ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: () => { picked.clear(); paint(); } } }, '선택 해제') : null));
+          } } }, n ? `선택한 ${n}명 −1` : '−1')));
     };
     paint();
     return box;
@@ -120,24 +120,21 @@
       const act = (type, payload) => () => api.act(type, payload);
       const live = g.status === 'playing' || g.status === 'paused';
       const t = g.status === 'ready' ? { ...g.timer, remainingMs: g.timer.duration * 1000 } : g.timer;
-      mount(root, h('div', { class: 'stack' },
-        h('div', { class: 'card-black zb-admin' },
-          h('div', { class: 'label' }, `🧟 좀비 게임 · ${STATUS[g.status]}`),
-          Kit.timerEl(t, 'zb-admin-timer')),
-        h('div', { class: 'qk-admin-main' },
-          g.status === 'playing' ? h('button', { class: 'btn btn-ghost btn-xl', on: { click: act('pause') } }, '일시정지')
-            : g.status === 'paused' ? h('button', { class: 'btn btn-primary btn-xl', on: { click: act('resume') } }, '▶ 재개')
-              : h('button', { class: 'btn btn-primary btn-xl', on: { click: act('start') } }, g.status === 'ended' ? '▶ 다시 시작' : '▶ 시작')),
-        h('div', { class: 'qk-admin-tools' },
-          h('button', { class: 'btn btn-sm btn-ghost', on: { click: act('adjustTime', { seconds: 30 }) } }, '+30초'),
-          h('button', { class: 'btn btn-sm btn-ghost', on: { click: act('adjustTime', { seconds: 60 }) } }, '+1분'),
-          live ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: act('adjustTime', { seconds: -30 }) } }, '−30초') : null,
+      const big = (label, onClick, kind = 'primary') => h('button', { class: `btn btn-${kind} deck-big`, on: { click: onClick } }, label);
+      const B = QuizKit.toolBtn;
+      mount(root, h('div', { class: 'qk-admin deck' },
+        QuizKit.contextLine('제한 시간', `${Math.floor(duration(ctx) / 60)}분${duration(ctx) % 60 ? ` ${duration(ctx) % 60}초` : ''}`, '⚙️ 게임 설정에서 바꿀 수 있어요'),
+        h('div', { class: 'deck-status deck-status-one' },
+          h('div', { class: 'deck-stat deck-stat-timer' }, h('div', { class: 'deck-stat-label' }, `타이머 · ${STATUS[g.status]}`), Kit.timerEl(t, 'zb-admin-timer'))),
+        h('div', { class: 'deck-main' },
+          g.status === 'playing' ? big('일시정지', act('pause'), 'ghost')
+            : g.status === 'paused' ? big('▶ 재개', act('resume'))
+              : big(g.status === 'ended' ? '▶ 다시 시작' : '▶ 시작', act('start'))),
+        h('div', { class: 'deck-tools' },
+          QuizKit.toolGroup('타이머', live ? B('−30초', act('adjustTime', { seconds: -30 })) : null, B('+30초', act('adjustTime', { seconds: 30 })), B('+1분', act('adjustTime', { seconds: 60 }))),
           h('div', { class: 'spacer' }),
-          live ? h('button', { class: 'btn btn-sm btn-danger', on: { click: act('end') } }, '종료') : null,
-          g.status !== 'ready' ? h('button', { class: 'btn btn-sm btn-ghost', on: { click: act('reset') } }, '리셋') : null),
-        scorePanel(ctx, api),
-        h('div', { class: 'card stack' }, h('h3', { class: 'heading-sm' }, '⏱ 게임 시간'), durationForm(ctx, api)),
-        h('p', { class: 'faint link-sm', style: { margin: 0 } }, '팀 점수는 상단 스코어보드의 +/− 로도 직접 바꿀 수 있어요.')));
+          QuizKit.toolGroup('게임', g.status !== 'ready' ? B('처음으로', act('reset'), { title: '타이머를 처음 시간으로 되돌려요' }) : null, live ? B('종료', act('end'), { kind: 'danger' }) : null)),
+        scorePanel(ctx, api)));
     },
 
     content(root, ctx, api) {

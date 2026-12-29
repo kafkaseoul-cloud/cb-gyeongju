@@ -14,7 +14,7 @@
     render(root, game) {
       game = { status: 'ready', timer: { duration: 300, running: false, endsAt: null, remainingMs: 300000 }, ...(game || {}) };
       if (lastStatus && lastStatus !== game.status && game.status === 'ended') {
-        Kit.flash({ kind: 'info', title: 'TIME OVER', sub: '🧟 게임 종료', ms: 2200 });
+        Kit.flash({ kind: 'info', title: 'TIME OVER', sub: '🧟 게임 종료', ms: 1500 });
       }
       lastStatus = game.status;
       const t = game.timer;
