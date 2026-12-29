@@ -108,9 +108,7 @@
       const r = roundOf(ctx);
       const panel = h('div');
       mount(root, h('div', { class: 'stack' },
-        h('div', { class: 'row row-wrap' },
-          h('span', { class: 'badge badge-primary', style: { fontSize: '15px', padding: '6px 14px' } }, `🕵️ 등록된 인물 ${qs.length}명`),
-          h('span', { class: 'faint link-sm' }, '사진은 참가자 화면에 크게 표시되고, 이름(정답)은 정답/패스 처리 후 공개됩니다.')),
+        QuizKit.contextLine('문제', `인물 ${qs.length}명`, '사진은 참가자 화면에 크게, 이름은 정답·패스 후 공개돼요'),
         qs.length ? null : h('div', { class: 'empty' }, '등록된 문제가 없어요. ⚙️ 게임 설정 → 인물 퀴즈에서 사진과 정답을 추가하세요.'),
         panel));
       QuizKit.renderAdminControl(panel, E.adminView(r.pub, r.priv), api, {
